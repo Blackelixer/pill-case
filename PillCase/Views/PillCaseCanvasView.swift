@@ -12,221 +12,51 @@ public struct PillSwatchView: View {
     }
 
     public var body: some View {
-        Canvas { ctx, sz in
-            let cx = sz.width / 2
-            let cy = sz.height / 2
-            let r = min(sz.width, sz.height) * 0.34
-            let h: CGFloat = {
-                switch shape {
-                case .round: return 0
-                case .oval: return r * 0.48
-                case .softgel: return r * 0.56
-                case .capsule: return r * 0.68
-                }
-            }()
-            PillRenderer.drawPill(
-                in: &ctx,
-                shape: shape,
-                palette: palette,
-                x: cx,
-                y: cy,
-                angle: shape == .round ? 0 : -0.35,
-                r: r,
-                h: h,
-                scale: 1.0,
-                alpha: 1.0
-            )
-        }
-        .frame(width: size, height: size)
-    }
-}
-
-public enum PillRenderer {
-    public static func drawPill(
-        in ctx: inout GraphicsContext,
-        shape: PillShape,
-        palette: PillPalette,
-        x: Double,
-        y: Double,
-        angle: Double,
-        r: Double,
-        h: Double,
-        scale: Double,
-        alpha: Double
-    ) {
-        ctx.drawLayer { g in
-            g.opacity = alpha
-            g.translateBy(x: x, y: y)
-            g.rotate(by: .radians(angle))
-            g.scaleBy(x: scale, y: scale)
-
-            let shadowCol = Color.black.opacity(0.30)
-
-            switch shape {
-            case .round:
-                let shadowRect = CGRect(x: -r + 0.8, y: -r + 1.4, width: r * 2, height: r * 2)
-                g.fill(Path(ellipseIn: shadowRect), with: .color(shadowCol))
-
-                let rect = CGRect(x: -r, y: -r, width: r * 2, height: r * 2)
-                let grad = Gradient(stops: [
-                    .init(color: .white, location: 0.0),
-                    .init(color: palette.colorA, location: 0.30),
-                    .init(color: palette.colorB, location: 1.0),
-                ])
-                g.fill(
-                    Path(ellipseIn: rect),
-                    with: .radialGradient(grad, center: CGPoint(x: -r * 0.35, y: -r * 0.4), startRadius: r * 0.08, endRadius: r * 1.1)
-                )
-                var score = Path()
-                score.move(to: CGPoint(x: -r * 0.58, y: 0))
-                score.addLine(to: CGPoint(x: r * 0.58, y: 0))
-                g.stroke(score, with: .color(Color(red: 0.06, green: 0.08, blue: 0.18).opacity(0.38)), lineWidth: 1.1)
-
-            case .oval:
-                let rx = h + r
-                let shadowRect = CGRect(x: -rx + 0.8, y: -r + 1.4, width: rx * 2, height: r * 2)
-                g.fill(Path(ellipseIn: shadowRect), with: .color(shadowCol))
-
-                let rect = CGRect(x: -rx, y: -r, width: rx * 2, height: r * 2)
-                let grad = Gradient(stops: [
-                    .init(color: Color(hex: "#FFF9DE"), location: 0.0),
-                    .init(color: palette.colorA, location: 0.34),
-                    .init(color: palette.colorB, location: 1.0),
-                ])
-                g.fill(
-                    Path(ellipseIn: rect),
-                    with: .linearGradient(grad, startPoint: CGPoint(x: 0, y: -r), endPoint: CGPoint(x: 0, y: r))
-                )
-                let shine = CGRect(x: -rx * 0.55, y: -r * 0.64, width: rx * 1.1, height: r * 0.48)
-                g.fill(Path(ellipseIn: shine), with: .color(.white.opacity(0.45)))
-
-            case .softgel:
-                let rx = h + r
-                let shadowRect = CGRect(x: -rx + 0.8, y: -r + 1.4, width: rx * 2, height: r * 2)
-                g.fill(Path(ellipseIn: shadowRect), with: .color(shadowCol))
-
-                let rect = CGRect(x: -rx, y: -r, width: rx * 2, height: r * 2)
-                let grad = Gradient(stops: [
-                    .init(color: Color(hex: "#FFF8C8"), location: 0.0),
-                    .init(color: palette.colorA.opacity(0.90), location: 0.45),
-                    .init(color: palette.colorB.opacity(0.88), location: 1.0),
-                ])
-                g.fill(
-                    Path(ellipseIn: rect),
-                    with: .radialGradient(grad, center: CGPoint(x: -h * 0.2, y: -r * 0.25), startRadius: r * 0.12, endRadius: rx * 1.1)
-                )
-                g.stroke(Path(ellipseIn: rect), with: .color(Color(hex: "#FFF5C8").opacity(0.68)), lineWidth: 1.0)
-                let shine = CGRect(x: -h * 0.2 - rx * 0.42, y: -r * 0.65, width: rx * 0.84, height: r * 0.40)
-                g.fill(Path(ellipseIn: shine), with: .color(.white.opacity(0.74)))
-
-            case .capsule:
-                let L = h + r
-                let shadowRect = CGRect(x: -L + 0.8, y: -r + 1.4, width: L * 2, height: r * 2)
-                g.fill(Path(roundedRect: shadowRect, cornerRadius: r), with: .color(shadowCol))
-
-                let capRect = CGRect(x: -L, y: -r, width: L * 2, height: r * 2)
-                let capPath = Path(roundedRect: capRect, cornerRadius: r)
-                g.drawLayer { cg in
-                    cg.clip(to: capPath)
-                    cg.fill(Path(CGRect(x: -L, y: -r, width: L, height: r * 2)), with: .color(palette.colorA))
-                    cg.fill(Path(CGRect(x: 0, y: -r, width: L, height: r * 2)), with: .color(palette.colorB))
-                    let shade = Gradient(stops: [
-                        .init(color: .white.opacity(0.38), location: 0.0),
-                        .init(color: .clear, location: 0.50),
-                        .init(color: .black.opacity(0.30), location: 1.0),
-                    ])
-                    cg.fill(
-                        Path(capRect),
-                        with: .linearGradient(shade, startPoint: CGPoint(x: 0, y: -r), endPoint: CGPoint(x: 0, y: r))
-                    )
-                }
-                let bar = CGRect(x: -L + r * 0.55, y: -r * 0.60, width: max(2, L * 2 - r * 1.1), height: r * 0.34)
-                g.fill(Path(roundedRect: bar, cornerRadius: r * 0.17), with: .color(.white.opacity(0.58)))
-            }
-        }
-    }
-}
-
-public struct PillCaseCanvasView: View {
-    public let profile: FamilyProfile
-    public let todayWeekday: Int
-    public let engine: PillPhysicsEngine
-    public let motionService: MotionService
-    public let motionEnabled: Bool
-    public let isTaken: (Int, Int, UUID) -> Bool
-    public let onTapCellPill: (Int, Int, UUID) -> Void
-    public let onLidStateChanged: (Bool) -> Void
-
-    @State private var lastDate: Date = Date()
-    @State private var isDragging: Bool = false
-    @State private var dragStart: CGPoint = .zero
-    @State private var canvasHeight: CGFloat = 260
-
-    private let dayLetters = ["S", "M", "T", "W", "T", "F", "S"]
-
-    public var body: some View {
         GeometryReader { geo in
-            let w = Double(max(280, geo.size.width))
-            TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
-                Canvas { ctx, size in
-                    let now = timeline.date
-                    let dt = now.timeIntervalSince(lastDate)
-                    DispatchQueue.main.async {
-                        lastDate = now
+            let w = Double(max(240, geo.size.width))
+            Group {
+                if staticRender {
+                    Canvas { ctx, size in
+                        drawCase(in: &ctx, size: size)
                     }
+                } else {
+                    TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+                        Canvas { ctx, size in
+                            let now = timeline.date
+                            let dt = now.timeIntervalSince(lastDate)
+                            DispatchQueue.main.async {
+                                lastDate = now
+                            }
 
-                    let gx = motionEnabled && motionService.isRunning ? motionService.gravityX : 0.0
-                    let gy = motionEnabled && motionService.isRunning ? motionService.gravityY : 1.0
-                    var jx = motionEnabled && motionService.isRunning ? motionService.joltX : 0.0
-                    var jy = motionEnabled && motionService.isRunning ? motionService.joltY : 0.0
+                            let gx = motionEnabled && motionService.isRunning ? motionService.gravityX : 0.0
+                            let gy = motionEnabled && motionService.isRunning ? motionService.gravityY : 1.0
+                            var jx = motionEnabled && motionService.isRunning ? motionService.joltX : 0.0
+                            var jy = motionEnabled && motionService.isRunning ? motionService.joltY : 0.0
 
-                    engine.step(dt: dt > 0 && dt < 0.25 ? dt : 1.0 / 60.0, gx: gx, gy: gy, joltX: &jx, joltY: &jy)
-                    if motionEnabled && motionService.isRunning {
-                        motionService.joltX = jx
-                        motionService.joltY = jy
+                            engine.step(dt: dt > 0 && dt < 0.25 ? dt : 1.0 / 60.0, gx: gx, gy: gy, joltX: &jx, joltY: &jy)
+                            if motionEnabled && motionService.isRunning {
+                                motionService.joltX = jx
+                                motionService.joltY = jy
+                            }
+
+                            drawCase(in: &ctx, size: size)
+                        }
+                        .contentShape(Rectangle())
+                        .gesture(dragGesture)
                     }
-
-                    drawCase(in: &ctx, size: size)
                 }
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            let dist = hypot(value.translation.width, value.translation.height)
-                            if dist > 8 {
-                                isDragging = true
-                                engine.tx = max(-22, min(22, Double(value.translation.width) * 0.28))
-                                engine.ty = max(-14, min(14, Double(value.translation.height) * 0.22))
-                                engine.trot = max(-0.06, min(0.06, Double(value.translation.width) * 0.0009))
-                            }
-                        }
-                        .onEnded { value in
-                            if isDragging {
-                                isDragging = false
-                                engine.tx = 0
-                                engine.ty = 0
-                                engine.trot = 0
-                                engine.ovx += max(-360, min(360, Double(value.predictedEndTranslation.width - value.translation.width) * 1.4))
-                                engine.ovy += max(-240, min(240, Double(value.predictedEndTranslation.height - value.translation.height) * 1.2))
-                            } else {
-                                let outcome = engine.handleTap(at: value.location)
-                                switch outcome {
-                                case .none:
-                                    break
-                                case .toggledLid:
-                                    onLidStateChanged(engine.anyOpen)
-                                case .tookPill(let day, let row, let medId):
-                                    onTapCellPill(day, row, medId)
-                                }
-                            }
-                        }
-                )
             }
             .onAppear {
                 syncLayout(width: w, reset: false)
             }
-            .onChange(of: geo.size.width) { _, newW in
-                syncLayout(width: Double(max(280, newW)), reset: false)
+            .onChange(of: geo.size) { _, newSize in
+                syncLayout(width: Double(max(240, newSize.width)), reset: false)
+            }
+            .onChange(of: rowMode) { _, _ in
+                syncLayout(width: w, reset: false)
+            }
+            .onChange(of: maxCaseHeight) { _, _ in
+                syncLayout(width: w, reset: false)
             }
             .onChange(of: profile) { _, _ in
                 syncLayout(width: w, reset: false)
@@ -235,8 +65,41 @@ public struct PillCaseCanvasView: View {
         .frame(height: canvasHeight)
     }
 
+    private var dragGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                let dist = hypot(value.translation.width, value.translation.height)
+                if dist > 8 {
+                    isDragging = true
+                    engine.tx = max(-22, min(22, Double(value.translation.width) * 0.28))
+                    engine.ty = max(-14, min(14, Double(value.translation.height) * 0.22))
+                    engine.trot = max(-0.06, min(0.06, Double(value.translation.width) * 0.0009))
+                }
+            }
+            .onEnded { value in
+                if isDragging {
+                    isDragging = false
+                    engine.tx = 0
+                    engine.ty = 0
+                    engine.trot = 0
+                    engine.ovx += max(-360, min(360, Double(value.predictedEndTranslation.width - value.translation.width) * 1.4))
+                    engine.ovy += max(-240, min(240, Double(value.predictedEndTranslation.height - value.translation.height) * 1.2))
+                } else {
+                    let outcome = engine.handleTap(at: value.location)
+                    switch outcome {
+                    case .none:
+                        break
+                    case .toggledLid:
+                        onLidStateChanged(engine.anyOpen)
+                    case .tookPill(let day, let row, let medId):
+                        onTapCellPill(day, row, medId)
+                    }
+                }
+            }
+    }
+
     private func syncLayout(width: Double, reset: Bool) {
-        engine.updateLayout(width: width, meds: profile.meds, isTaken: isTaken, resetPills: reset)
+        engine.updateLayout(width: width, meds: profile.meds, isTaken: isTaken, resetPills: reset, rowMode: rowMode, maxHeight: maxCaseHeight)
         let nextH = CGFloat(engine.height)
         if abs(canvasHeight - nextH) > 1 {
             canvasHeight = nextH
@@ -277,7 +140,7 @@ public struct PillCaseCanvasView: View {
 
             // Row headers: AM and PM
             let rowTitles = ["AM", "PM"]
-            for rIdx in 0..<2 {
+            for rIdx in 0..<2 where engine.rowMode.shows(row: rIdx) {
                 let ry = engine.rowY[rIdx] - (engine.width < 440 ? 9 : 11)
                 let label = Text(rowTitles[rIdx])
                     .font(.system(size: engine.width < 440 ? 10 : 11, weight: .bold, design: .rounded))
@@ -286,7 +149,7 @@ public struct PillCaseCanvasView: View {
             }
 
             // Draw compartments (wells + pills)
-            for cell in engine.cells {
+            for cell in engine.cells where engine.isCellVisible(cell) {
                 let isToday = cell.day == todayWeekday
                 let wellRect = CGRect(x: cell.x, y: cell.y, width: cell.w, height: cell.h)
                 let wellPath = Path(roundedRect: wellRect, cornerRadius: 9)
@@ -318,10 +181,10 @@ public struct PillCaseCanvasView: View {
             }
 
             // Draw closed lids first, then open lids on top so open lids never get occluded
-            for cell in engine.cells where !cell.open {
+            for cell in engine.cells where !cell.open && engine.isCellVisible(cell) {
                 drawLid(in: &g, cell: cell, accent: accent)
             }
-            for cell in engine.cells where cell.open {
+            for cell in engine.cells where cell.open && engine.isCellVisible(cell) {
                 drawLid(in: &g, cell: cell, accent: accent)
             }
 
