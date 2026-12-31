@@ -198,14 +198,12 @@ public struct ContentView: View {
 
     @ViewBuilder
     private func regularLayout(profile: FamilyProfile, accent: Color, weekDone: Bool, size: CGSize) -> some View {
-        if size.height >= 700 && size.width >= 640 {
+        if size.height >= 700 && size.width >= 760 {
             // Tall and wide (inner foldable screen, iPad portrait): big case on top, Today | History side by side.
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 14) {
-                    HStack(alignment: .center, spacing: 16) {
-                        headerBar(profile: profile, accent: accent, compact: false)
-                        profileSwitcher.frame(maxWidth: 420)
-                    }
+                    headerBar(profile: profile, accent: accent, compact: false)
+                    profileSwitcher
                     caseSection(profile: profile, accent: accent, weekDone: weekDone, kind: .regular, size: size)
                     actionButtons(accent: accent, compact: false)
                     HStack(alignment: .top, spacing: 14) {
@@ -218,8 +216,11 @@ public struct ContentView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 28)
             }
+        } else if size.height >= 700 {
+            // Wide-ish portrait (inner foldable screen ~669 pt): big case on top, Today and History full width below.
+            scrollingColumn(profile: profile, accent: accent, weekDone: weekDone, kind: .regular, size: size)
         } else {
-            // Wide but short (landscape phones) or moderately wide: case left, details right.
+            // Wide but short (landscape phones): case left, details right.
             HStack(alignment: .top, spacing: 12) {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 10) {
