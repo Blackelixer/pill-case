@@ -1,0 +1,118 @@
+name: Build iOS Pill Case
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode & SDK info
+        run: |
+          xcodebuild -version
+          xcrun simctl list devices available | head -n 40
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Pick available iPhone Simulator
+        id: sim
+        run: |
+          SIM_UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          best = None
+          for runtime, devs in sorted(data.get("devices", {}).items(), reverse=True):
+              if "iOS" not in runtime:
+                  continue
+              for d in devs:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      if "Pro" in d["name"] or "16" in d["name"] or "17" in d["name"]:
+                          best = d["udid"]
+                          break
+                      if best is None:
+                          best = d["udid"]
+              if best:
+                  break
+          print(best or "")
+          ')
+          echo "udid=$SIM_UDID" >> "$GITHUB_OUTPUT"
+          echo "Selected simulator UDID: $SIM_UDID"
+
+      - name: Run unit tests on iOS Simulator
+        run: |
+          xcodebuild test             -project PillCase.xcodeproj             -scheme PillCase             -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}"             -derivedDataPath DerivedDataSim             CODE_SIGNING_ALLOWED=NO
+
+      - name: Capture simulator screenshots
+        run: |
+          mkdir -p screenshots-ci
+          UDID="${{ steps.sim.outputs.udid }}"
+          APP_PATH=$(find DerivedDataSim/Build/Products -name "PillCase.app" -type d | head -n 1)
+          echo "Simulator app path: $APP_PATH"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl ui "$UDID" appearance dark || true
+          xcrun simctl install "$UDID" "$APP_PATH"
+
+          # Screenshot 1: Main glass pill case with today's AM/PM lids open
+          xcrun simctl terminate "$UDID" com.blackelixer.pillcase || true
+          xcrun simctl launch "$UDID" com.blackelixer.pillcase --screenshot-open-lid
+          sleep 3
+          xcrun simctl io "$UDID" screenshot screenshots-ci/01-pill-case.png
+
+          # Screenshot 2: Today doses & history calendar after taking today's doses
+          xcrun simctl terminate "$UDID" com.blackelixer.pillcase || true
+          xcrun simctl launch "$UDID" com.blackelixer.pillcase --screenshot-calendar
+          sleep 3
+          xcrun simctl io "$UDID" screenshot screenshots-ci/02-today-and-history.png
+
+          xcrun simctl shutdown "$UDID" || true
+          ls -lh screenshots-ci
+
+      - name: Build unsigned Release for iphoneos
+        run: |
+          xcodebuild build             -project PillCase.xcodeproj             -scheme PillCase             -sdk iphoneos             -configuration Release             -derivedDataPath DerivedDataDevice             CODE_SIGNING_ALLOWED=NO             CODE_SIGNING_REQUIRED=NO             CODE_SIGN_IDENTITY=""
+
+      - name: Package unsigned PillCase.ipa
+        run: |
+          rm -rf Payload PillCase.ipa
+          mkdir -p Payload
+          cp -R DerivedDataDevice/Build/Products/Release-iphoneos/PillCase.app Payload/PillCase.app
+          zip -qry PillCase.ipa Payload
+          ls -lh PillCase.ipa
+
+      - name: Upload PillCase.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PillCase-ipa
+          path: PillCase.ipa
+
+      - name: Upload simulator screenshots artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-ci
+          path: screenshots-ci/*.png
+
+      - name: Create GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" PillCase.ipa --clobber
+          else
+            gh release create "$TAG" PillCase.ipa               --title "Pill Case $TAG"               --notes "Unsigned iOS build (`PillCase.ipa`) ready to sign and install with AltStore and your free Apple ID. See `INSTALL.md` for step-by-step Windows + AltStore instructions."
+          fi

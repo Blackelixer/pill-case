@@ -1,0 +1,6 @@
+*.xcodeproj
+DerivedData*
+Payload/
+*.ipa
+.DS_Store
+screenshots-ci/
