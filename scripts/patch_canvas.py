@@ -1,9 +1,11 @@
 
 import pathlib
 p = pathlib.Path("/workspace/pill-case/PillCase/Views/PillCaseCanvasView.swift")
-s = p.read_text()
+s = pathlib.Path("/tmp/orig_canvas.swift").read_text()
 
-s = s.replace("""    public let onLidStateChanged: (Bool) -> Void
+anchor = "public struct PillCaseCanvasView: View {"
+head, tail = s.split(anchor, 1)
+tail = tail.replace("""    public let onLidStateChanged: (Bool) -> Void
 """, """    public let onLidStateChanged: (Bool) -> Void
     public var rowMode: CaseRowMode = .both
     /// Height budget for the case (0 = unconstrained).
@@ -12,8 +14,8 @@ s = s.replace("""    public let onLidStateChanged: (Bool) -> Void
     public var staticRender: Bool = false
 """, 1)
 
-old_body_start = s.index("    public var body: some View {")
-old_body_end = s.index("    private func syncLayout(")
+old_body_start = tail.index("    public var body: some View {")
+old_body_end = tail.index("    private func syncLayout(")
 new_body = r'''    public var body: some View {
         GeometryReader { geo in
             let w = Double(max(240, geo.size.width))
@@ -102,19 +104,14 @@ new_body = r'''    public var body: some View {
     }
 
 '''
-s = s[:old_body_start] + new_body + s[old_body_end:]
-
-s = s.replace("""        engine.updateLayout(width: width, meds: profile.meds, isTaken: isTaken, resetPills: reset)""",
+tail = tail[:old_body_start] + new_body + tail[old_body_end:]
+tail = tail.replace("""        engine.updateLayout(width: width, meds: profile.meds, isTaken: isTaken, resetPills: reset)""",
 """        engine.updateLayout(width: width, meds: profile.meds, isTaken: isTaken, resetPills: reset, rowMode: rowMode, maxHeight: maxCaseHeight)""", 1)
-
-# drawing: skip hidden cells
-s = s.replace("""            // Draw compartments (wells + pills)
+tail = tail.replace("""            // Draw compartments (wells + pills)
             for cell in engine.cells {""", """            // Draw compartments (wells + pills)
             for cell in engine.cells where engine.isCellVisible(cell) {""", 1)
-s = s.replace("""            for cell in engine.cells where !cell.open {""", """            for cell in engine.cells where !cell.open && engine.isCellVisible(cell) {""", 1)
-s = s.replace("""            for cell in engine.cells where cell.open {""", """            for cell in engine.cells where cell.open && engine.isCellVisible(cell) {""", 1)
-s = s.replace("""            for rIdx in 0..<2 {
-                let ry = engine.rowY[rIdx] - (engine.width < 440 ? 9 : 11)""", """            for rIdx in 0..<2 where engine.rowMode.shows(row: rIdx) {
-                let ry = engine.rowY[rIdx] - (engine.width < 440 ? 9 : 11)""", 1)
-p.write_text(s)
+tail = tail.replace("""            for cell in engine.cells where !cell.open {""", """            for cell in engine.cells where !cell.open && engine.isCellVisible(cell) {""", 1)
+tail = tail.replace("""            for cell in engine.cells where cell.open {""", """            for cell in engine.cells where cell.open && engine.isCellVisible(cell) {""", 1)
+tail = tail.replace("""            for rIdx in 0..<2 {""", """            for rIdx in 0..<2 where engine.rowMode.shows(row: rIdx) {""", 1)
+p.write_text(head + anchor + tail)
 print("patched canvas")
